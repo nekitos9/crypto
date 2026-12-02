@@ -1,0 +1,42 @@
+# Зависимости
+node_modules/
+
+# Кеши
+.npm-cache/
+.cache/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Готовые сборки
+dist/
+build/
+
+# Кеши и данные корпуса
+tools/corpus/cache/
+tools/corpus/corpus/
+
+# Результаты тестирования
+playwright-report/
+test-results/
+coverage/
+playwright/.cache/
+
+# Локальные настройки и секреты
+*.local
+.env
+.env.*
+!.env.example
+
+# Логи
+*.log
+
+# Временные файлы
+*.tmp
+*.temp
+*.bak
+
+# Системные файлы
+Thumbs.db
+Desktop.ini
+.DS_Store

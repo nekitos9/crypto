@@ -1,0 +1,9 @@
+{
+  "books": 54,
+  "counts": {
+    "ru": 18,
+    "en": 18,
+    "de": 18
+  },
+  "failures": []
+}

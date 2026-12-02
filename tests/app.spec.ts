@@ -1,0 +1,94 @@
+import { test, expect } from '@playwright/test';
+test('mobile: guesses, conflict, display modes, exact restore, deletion and offline play', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await expect(page.getByRole('heading', { name: 'Выберите язык текста' })).toBeVisible();
+  await page.getByRole('button', { name: 'Начать', exact: true }).click();
+  await page.getByLabel('Буква в шифре', { exact: true }).fill('А');
+  await page.getByLabel('Заменить на', { exact: true }).fill('О');
+  await expect(page.getByLabel('Список: Буква в шифре', { exact: true })).toHaveValue('а');
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Список замен' })).toContainText('а → о');
+  await page.getByLabel('Список: Буква в шифре', { exact: true }).selectOption('б');
+  await page.getByLabel('Список: Заменить на', { exact: true }).selectOption('о');
+  await expect(page.getByLabel('Буква в шифре', { exact: true })).toHaveValue('б');
+  await expect(page.locator('.letter.replaced:not(.selected)').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.letter.replaced').first()).toHaveCSS('color', 'rgb(36, 91, 64)');
+  await expect(page.locator('.letter:not(.replaced)').first()).toHaveCSS('color', 'rgb(163, 66, 66)');
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('уже используется');
+  await page.getByLabel('Показать только замененные', { exact: true }).check();
+  await expect(page.locator('.cipher-text')).toContainText('#');
+  await page.getByLabel('Показать закодированный текст', { exact: true }).check();
+  await expect(page.getByLabel('Показать только замененные', { exact: true })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Показать частоты' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('о · е · а');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const saved = await page.evaluate(() => localStorage.getItem('crypto.game.v1'));
+  await page.reload();
+  await expect(page.getByText('Есть незаконченная игра')).toBeVisible();
+  await page.getByRole('button', { name: 'Начать новую', exact: true }).click();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Начать', exact: true }).click();
+  await expect(page.getByText('Есть незаконченная игра')).toBeVisible();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  expect(await page.evaluate(() => localStorage.getItem('crypto.game.v1'))).toBe(saved);
+  await page.getByRole('button', { name: 'а → о', exact: true }).click();
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Список замен' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Без замены ·/ }).click();
+  const remaining = page.getByRole('group', { name: 'Буквы без замены' });
+  const letter = (await remaining.getByRole('button').first().textContent())!;
+  await remaining.getByRole('button', { name: letter, exact: true }).click();
+  await expect(page.getByLabel('Заменить на', { exact: true })).toBeFocused();
+  await page.getByLabel('Заменить на', { exact: true }).fill('е');
+  await page.getByLabel('Заменить на', { exact: true }).press('Enter');
+  await expect(remaining.getByRole('button', { name: letter, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(remaining.getByRole('button', { name: letter, exact: true })).toBeVisible();
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('Готово к игре офлайн')).toBeVisible();
+  await expect(page.getByText('Есть незаконченная игра')).toBeVisible();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  await expect(page.locator('.cipher-text')).toBeVisible();
+  await page.getByRole('button', { name: 'К выбору игры' }).click();
+  for (const lang of ['English','Deutsch','Русский']) {
+    await page.getByRole('radio', { name: new RegExp(lang) }).check();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Начать', exact: true }).click();
+    await expect(page.locator('.cipher-text')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'К выбору игры' }).click();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/mobile-start.png', fullPage: true });
+});
+test('desktop: real UI substitutions lead to victory; completed games are not resumed', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('radio', { name: /Deutsch/ }).check();
+  await page.getByRole('button', { name: 'Начать', exact: true }).click();
+  await page.locator('.letter').first().click();
+  await expect(page.getByLabel('Буква в шифре', { exact: true })).not.toHaveValue('');
+  await page.screenshot({ path: 'test-results/desktop-game.png', fullPage: true });
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem('crypto.game.v1')!));
+  expect(state.original.length).toBeGreaterThanOrEqual(2500);
+  for (const [original, encrypted] of Object.entries(state.cipher) as [string,string][]) {
+    if (!state.ciphertext.toLowerCase().includes(encrypted)) continue;
+    await page.getByLabel('Список: Буква в шифре', { exact: true }).selectOption(encrypted);
+    await page.getByLabel('Заменить на', { exact: true }).fill(original.toUpperCase() === 'SS' ? 'ẞ' : original.toUpperCase());
+    await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Текст успешно расшифрован!' })).toBeVisible();
+  await expect(page.locator('.victory a')).toHaveAttribute('href', /wikisource/);
+  await page.reload();
+  await expect(page.getByText('Есть незаконченная игра')).toHaveCount(0);
+});
